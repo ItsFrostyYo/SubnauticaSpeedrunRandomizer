@@ -72,7 +72,8 @@ namespace ItsFrosti.SpeedrunRandomizer
                 if (original.ingredientCount == 0) continue;
                 HashSet<TechType> blocked = dependencies.Requiring(target.Type);
                 var candidates = sorted.FindAll(delegate(ItemInfo material) {
-                    if (material.Type == target.Type || material.Depth > target.Depth || material.Type == TechType.ScrapMetal) return false;
+                    if (material.Type == target.Type || material.Depth > IngredientDepthLimit(target.Depth, run.Options.RecipeCost) ||
+                        material.Type == TechType.ScrapMetal) return false;
                     bool collectible = IsCollectible(material, run.Options);
                     bool crafted = run.RecipeMap.ContainsKey(material.Type) &&
                         (material.Category == "BasicMaterials" || material.Category == "AdvancedMaterials" || material.Category == "Electronics" ||
@@ -81,6 +82,8 @@ namespace ItsFrosti.SpeedrunRandomizer
                     if (material.Type == TechType.PrecursorIonCrystal) return Contains(original, material.Type);
                     // Keep terminal materials out of unrelated recipes unless their new habitat is shallow.
                     if (material.Type == TechType.Kyanite && !Contains(original, material.Type) && !WorldAccess.IsMovedShallowMineral(run, material.Type)) return false;
+                    if (run.Options.RecipeCost == Difficulty.SuperHigh && material.Type == TechType.Kyanite &&
+                        !WorldAccess.IsMovedShallowMineral(run, material.Type)) return false;
                     if (target.Category.StartsWith("Base", StringComparison.Ordinal) && material.Type == TechType.Builder) return false;
                     if (!HarvestReady(material, run.RecipeMap)) return false;
                     return !blocked.Contains(material.Type);
@@ -95,7 +98,10 @@ namespace ItsFrosti.SpeedrunRandomizer
                 foreach (IngredientData ingredient in recipe.Ingredients) dependencies.Add(ingredient.techType, target.Type);
                 // Later recipes value a crafted ingredient by its generated cost, as Balanced mode does.
                 int actualValue = 0;
-                foreach (IngredientData ingredient in recipe.Ingredients) actualValue += index[ingredient.techType].Value * ingredient.amount;
+                foreach (IngredientData ingredient in recipe.Ingredients) {
+                    actualValue += index[ingredient.techType].Value * ingredient.amount;
+                    target.Depth = Math.Max(target.Depth, index[ingredient.techType].Depth);
+                }
                 target.Value = Math.Max(1, actualValue);
                 // Other recipes can only use Enameled Glass once its required tooth is reachable.
                 if (run.Options.VanillaUpgradeChains && target.Type == TechType.EnameledGlass)
@@ -105,7 +111,9 @@ namespace ItsFrosti.SpeedrunRandomizer
         private static RecipeData BuildHatchingEnzymes(RunData run, ITechData original,
             List<ItemInfo> items, Dictionary<TechType, ItemInfo> index, SeedRandom random)
         {
+            int depthLimit = IngredientDepthLimit(index[TechType.HatchingEnzymes].Depth, run.Options.RecipeCost);
             var plants = items.FindAll(item => item.Category == "Seeds" && item.Type != TechType.CreepvineSeedCluster &&
+                item.Depth <= depthLimit &&
                 (string.IsNullOrEmpty(item.Prerequisites) || item.Prerequisites == "Knife"));
             plants.Sort((a, b) => ((int)a.Type).CompareTo((int)b.Type));
             if (plants.Count < 2) throw new InvalidOperationException("Hatching Enzymes needs at least two obtainable plant ingredients.");
@@ -122,7 +130,7 @@ namespace ItsFrosti.SpeedrunRandomizer
             {
                 var candidates = items.FindAll(item =>
                     item.Type != TechType.HatchingEnzymes && item.Category != "Fragments" &&
-                    item.Depth <= index[TechType.HatchingEnzymes].Depth &&
+                    item.Depth <= IngredientDepthLimit(index[TechType.HatchingEnzymes].Depth, run.Options.RecipeCost) &&
                     (item.Category == "RawMaterials" || item.Category == "Seeds" || item.Category == "BasicMaterials" ||
                      item.Category == "AdvancedMaterials" || item.Category == "Electronics") &&
                     !recipe.Ingredients.Exists(ingredient => ingredient.techType == item.Type) &&
@@ -131,7 +139,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                      item.Category != "Electronics" || run.RecipeMap.ContainsKey(item.Type)));
                 if (candidates.Count == 0) break;
                 candidates.Sort((a, b) => ((int)a.Type).CompareTo((int)b.Type));
-                ItemInfo chosen = candidates[random.Next(candidates.Count)];
+                ItemInfo chosen = ChooseIngredient(candidates, random, run.Options.RecipeCost);
                 int maximum = Math.Min(run.Options.MaxPerIngredient,
                     Math.Min((run.Options.MaxSize - occupied) / ItemSize(chosen.Type),
                         Math.Max(1, (int)((budget * 1.1 - value) / chosen.Value))));
@@ -224,7 +232,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                     var affordable = usable.FindAll(delegate(ItemInfo item) { return item.Value <= Math.Max(10, budget * 1.1 - value); });
                     if (affordable.Count > 0) usable = affordable;
                 }
-                ItemInfo chosen = usable[random.Next(usable.Count)]; remaining.Remove(chosen);
+                ItemInfo chosen = ChooseIngredient(usable, random, run.Options.RecipeCost); remaining.Remove(chosen);
                 int maximum = Math.Min(run.Options.MaxPerIngredient, Math.Max(1, (int)((budget * 1.1 - value) / chosen.Value)));
                 maximum = Math.Min(maximum, (run.Options.MaxSize - occupied) / ItemSize(chosen.Type));
                 if (IsToolCategory(chosen.Category) || chosen.Category == "Eggs" || chosen.Category == "EggsHatched") maximum = Math.Min(maximum, 1);
@@ -239,6 +247,33 @@ namespace ItsFrosti.SpeedrunRandomizer
         {
             recipe.Ingredients.Add(new IngredientData(item.Type, amount));
             occupied += ItemSize(item.Type) * amount; value += item.Value * amount;
+        }
+
+        private static int IngredientDepthLimit(int targetDepth, Difficulty cost)
+        {
+            // Low preserves the original progression gate. Higher Recipe Cost tiers
+            // progressively admit resources from more advanced natural biomes, capped
+            // at Deep Grand Reef so Lost River and both Lava Zones never enter recipes.
+            if (cost == Difficulty.Low) return targetDepth;
+            int[] progression = { 0, 100, 250, 450 };
+            return Math.Min(450, targetDepth + progression[(int)cost]);
+        }
+
+        private static ItemInfo ChooseIngredient(List<ItemInfo> candidates, SeedRandom random, Difficulty cost)
+        {
+            if (cost == Difficulty.Low) return candidates[random.Next(candidates.Count)];
+
+            // Increase the seeded chance of later-biome materials at higher cost tiers.
+            // The candidate list is already depth-limited, so this only changes weighting.
+            double total = 0;
+            foreach (ItemInfo candidate in candidates)
+                total += 1.0 + (int)cost * Math.Max(0, candidate.Depth) / 100.0;
+            double roll = random.Unit() * total;
+            foreach (ItemInfo candidate in candidates) {
+                roll -= 1.0 + (int)cost * Math.Max(0, candidate.Depth) / 100.0;
+                if (roll < 0) return candidate;
+            }
+            return candidates[candidates.Count - 1];
         }
     }
 }

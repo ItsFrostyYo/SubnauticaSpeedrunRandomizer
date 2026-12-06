@@ -12,18 +12,17 @@ using ModPlugin = ItsFrosti.SpeedrunRandomizer.Plugin;
 [assembly: AssemblyInformationalVersion(ModPlugin.PluginVersion)]
 [assembly: AssemblyDescription("Seeded Blueprints, Recipes and Spawn randomizers for Subnautica September 2018.")]
 [assembly: ComVisible(false)]
-[assembly: InternalsVisibleTo("Randomizer.Tests")]
-[assembly: InternalsVisibleTo("Randomizer.RuntimeTests")]
 
 namespace ItsFrosti.SpeedrunRandomizer
 {
     [SNSRModLoader(PluginId, PluginName, PluginVersion, AutomaticUpdate = true, UpdateRepository = UpdateRepository, UpdateManifestUrl = UpdateManifestUrl)]
     [TargetVersion(GameVersion.September2018)]
+    [Conflicts("ItsFrosti.SpeedrunningMod", "BetterRNG, Practice & Race")]
     public sealed class Plugin : SNSRModLoader.Plugin
     {
         public const string PluginId = "ItsFrosti.SpeedrunRandomizer";
         public const string PluginName = "Speedrun Randomizer";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.0.1";
 
         public const string UpdateRepository = "ItsFrostyYo/SubnauticaSpeedrunRandomizer";
         public const string UpdateManifestUrl = "https://raw.githubusercontent.com/" + UpdateRepository + "/main/dist/mod-updates.xml";

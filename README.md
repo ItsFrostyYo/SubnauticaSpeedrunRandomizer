@@ -1,6 +1,8 @@
 # Subnautica Speedrun Randomizer
 
-Seeded **Blueprints**, **Recipes** and **Spawn** randomizers for **Subnautica September 2018 (build 247)** using **SNSRModLoader**. Version 0.13.2; generation ruleset 14.
+Seeded **Blueprints**, **Recipes** and **Spawn** randomizers for **Subnautica September 2018 (build 247)** using **SNSRModLoader**. Version 1.0.1. Generation ruleset 14.
+
+SNSRModLoader reports a conflict with **BetterRNG, Practice & Race** (`ItsFrosti.SpeedrunningMod`) and skips both plugins when they are installed in the same game folder.
 
 ## Randomizers
 
@@ -107,7 +109,7 @@ No Nautilus, BepInEx, QModManager or HootLib dependency.
 
 Automatic updates use SNSRModLoader's built-in updater and `ItsFrostyYo/SubnauticaSpeedrunRandomizer`. Every normal `dotnet build` and `Build.ps1` invocation regenerates `dist/mod-updates.xml` from the compiled DLL, including its SHA-256, plugin version, game targets, release asset URL, and actual referenced loader SDK version. Assembly metadata remains in `Plugin/Plugin.cs`.
 
-For a release, upload the exact generated DLL as `SubnauticaSpeedrunRandomizer.dll` on tag `v0.13.2` (use the newly built version for future releases), then publish the generated manifest at `main/dist/mod-updates.xml`. The loader handles update checks, its normal prompt, download verification, and installation after the game closes. This change prepares the local files; it does not publish a GitHub release.
+For a release, upload the exact generated DLL as `SubnauticaSpeedrunRandomizer.dll` on the version tag listed in the generated manifest, then publish the manifest at `main/dist/mod-updates.xml`. The loader handles update checks, its normal prompt, download verification, and installation after the game closes.
 
 ## Validation
 

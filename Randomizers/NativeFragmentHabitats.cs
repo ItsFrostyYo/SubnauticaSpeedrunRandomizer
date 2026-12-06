@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using UWE;
+
+namespace ItsFrosti.SpeedrunRandomizer
+{
+    internal static class NativeFragmentHabitats
+    {
+        // These 2018 distribution records spawn junk wrappers with no WorldEntityInfo tech tag.
+        private static readonly Dictionary<string, TechType> wrappers = new Dictionary<string, TechType> {
+            { "4b79418e-b3d7-4c14-923c-f3e47a6284e1", TechType.SeaglideFragment },
+            { "8bdb65a9-1057-4e6d-bf40-94cf6dc5a129", TechType.StasisRifleFragment },
+            { "ac997abf-659f-4fbe-a318-64606a161d7e", TechType.PropulsionCannonFragment }
+        };
+        private static Dictionary<TechType, List<string>> models;
+
+        internal static TechType Family(string id, Dictionary<string, WorldEntityInfo> infos)
+        {
+            TechType type;
+            WorldEntityInfo info;
+            if (string.IsNullOrEmpty(id)) return TechType.None;
+            if (wrappers.TryGetValue(id, out type)) return type;
+            return infos.TryGetValue(id, out info) ? info.techType : TechType.None;
+        }
+
+        internal static bool IsStarter(int biome)
+        {
+            string family = ExtraRandomizer.Family(biome);
+            return family == "safeshallows" || family == "kelp" || family == "grassyplateaus";
+        }
+
+        internal static bool KeepSite(TechType type, int biome)
+        {
+            // The shallow wreck tables contain stray Constructor and Stasis rows in this build.
+            // Keep the requested three-family shallow roster. Both removed rows have other habitats.
+            return ExtraRandomizer.Family(biome) != "safeshallows" ||
+                (type != TechType.ConstructorFragment && type != TechType.StasisRifleFragment);
+        }
+
+        internal static void Prepare(LootDistributionData native)
+        {
+            var infos = WorldEntityDatabase.main.infos;
+            foreach (var biome in native.dstDistribution) {
+                int id = (int)biome.Key;
+                if (ExtraRandomizer.Family(id) != "safeshallows") continue;
+                biome.Value.prefabs.RemoveAll(prefab => !KeepSite(Family(prefab.classId, infos), id));
+            }
+        }
+
+        private static Dictionary<TechType, List<string>> Models(Dictionary<string, WorldEntityInfo> infos)
+        {
+            var result = new Dictionary<TechType, List<string>>();
+            foreach (var pair in infos) {
+                TechType type = pair.Value.techType;
+                // The September build uses ScannerRoomFragment for procedural scanner-room sites.
+                if (type != TechType.ScannerRoomFragment && !Catalog.Items.Exists(item => item.Type == type && item.Category == "Fragments")) continue;
+                List<string> list;
+                if (!result.TryGetValue(type, out list)) { list = new List<string>(); result.Add(type, list); }
+                list.Add(pair.Key);
+            }
+            foreach (var list in result.Values) list.Sort(StringComparer.Ordinal);
+            return result;
+        }
+
+        internal static void Generate(RunData run, LootDistributionData native, Dictionary<string, WorldEntityInfo> infos)
+        {
+            var candidates = Models(infos);
+            var habitats = new Dictionary<TechType, HashSet<int>>();
+            var geometry = new Dictionary<TechType, HashSet<EntitySlot.Type>>();
+            foreach (var biome in native.dstDistribution) foreach (var prefab in biome.Value.prefabs) {
+                if (prefab.count <= 0 || prefab.probability <= 0 || !ExtraRandomizer.Natural((int)biome.Key)) continue;
+                TechType type = Family(prefab.classId, infos);
+                int id = (int)biome.Key;
+                if (!candidates.ContainsKey(type) || !KeepSite(type, id)) continue;
+                HashSet<int> sites;
+                if (!habitats.TryGetValue(type, out sites)) { sites = new HashSet<int>(); habitats.Add(type, sites); }
+                sites.Add(id);
+                WorldEntityInfo info;
+                if (!infos.TryGetValue(prefab.classId, out info)) continue;
+                HashSet<EntitySlot.Type> sizes;
+                if (!geometry.TryGetValue(type, out sizes)) { sizes = new HashSet<EntitySlot.Type>(); geometry.Add(type, sizes); }
+                sizes.Add(info.slotType);
+            }
+            var sources = new List<TechType>(habitats.Keys);
+            sources.Sort();
+            var random = new SeedRandom(SeedRandom.Domain(run.Seed, "native-fragment-habitats-v6"));
+            var preferences = new Dictionary<TechType, List<TechType>>();
+            foreach (TechType target in sources) {
+                var allowed = sources.FindAll(source => {
+                    if (target == TechType.SeaglideFragment && run.Options.Distribution <= Difficulty.Medium && !AllStarter(habitats[source])) return false;
+                    if ((target == TechType.SeamothFragment || target == TechType.ConstructorFragment) && !HasStarter(habitats[source])) return false;
+                    foreach (EntitySlot.Type size in geometry[source])
+                        if (!candidates[target].Exists(id => infos[id].slotType == size)) return false;
+                    return true;
+                });
+                random.Shuffle(allowed);
+                if (allowed.Remove(target)) allowed.Add(target);
+                preferences.Add(target, allowed);
+            }
+            random.Shuffle(sources);
+            sources.Sort((a, b) => preferences[a].Count.CompareTo(preferences[b].Count));
+            foreach (TechType target in sources)
+                if (!Assign(target, preferences, run.Fragments, new HashSet<TechType>()))
+                    throw new InvalidOperationException("No compatible native fragment habitat for " + target);
+        }
+
+        private static bool Assign(TechType target, Dictionary<TechType, List<TechType>> preferences,
+            Dictionary<TechType, TechType> assignment, HashSet<TechType> visited)
+        {
+            foreach (TechType source in preferences[target]) {
+                if (!visited.Add(source)) continue;
+                TechType displaced;
+                if (assignment.TryGetValue(source, out displaced) && !Assign(displaced, preferences, assignment, visited)) continue;
+                assignment[source] = target;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool HasStarter(HashSet<int> habitats)
+        {
+            foreach (int biome in habitats) if (IsStarter(biome)) return true;
+            return false;
+        }
+
+        private static bool AllStarter(HashSet<int> habitats)
+        {
+            foreach (int biome in habitats) if (!IsStarter(biome)) return false;
+            return habitats.Count > 0;
+        }
+
+        internal static void Clear() { models = null; }
+
+        internal static TechType EffectiveFamily(RunData run, WorldEntityInfo source)
+        {
+            var infos = WorldEntityDatabase.main.infos;
+            TechType type = Family(source.classId, infos), target;
+            if (!run.Fragments.TryGetValue(type, out target)) return source.techType;
+            if (models == null) models = Models(infos);
+            foreach (string id in models[target]) if (infos[id].slotType == source.slotType) return target;
+            return source.techType;
+        }
+
+        internal static string Replace(RunData run, string original, ulong key)
+        {
+            if (string.IsNullOrEmpty(original)) return original;
+            var infos = WorldEntityDatabase.main.infos;
+            TechType source = Family(original, infos);
+            TechType target;
+            if (!run.Fragments.TryGetValue(source, out target)) return original;
+            if (source == target && !wrappers.ContainsKey(original)) return original;
+            if (models == null) models = Models(infos);
+            List<string> choices = models[target];
+            if (run.GenerationVersion >= 9) {
+                WorldEntityInfo sourceModel;
+                if (!infos.TryGetValue(original, out sourceModel)) return original;
+                choices = choices.FindAll(id => infos[id].slotType == sourceModel.slotType);
+                if (choices.Count == 0) return original;
+            }
+            return choices[new SeedRandom(key).Next(choices.Count)];
+        }
+    }
+}

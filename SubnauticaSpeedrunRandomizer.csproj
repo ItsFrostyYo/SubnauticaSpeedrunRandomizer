@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework>
+    <AssemblyName>SubnauticaSpeedrunRandomizer</AssemblyName>
+    <RootNamespace>ItsFrosti.SpeedrunRandomizer</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <LangVersion>7.3</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <OutputPath>dist/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <NoStdLib>true</NoStdLib>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**</DefaultItemExcludes>
+    <GameDirectory Condition="'$(GameDirectory)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Subnautica2018</GameDirectory>
+    <GameManaged>$(GameDirectory)/Subnautica_Data/Managed</GameManaged>
+    <LoaderDirectory Condition="'$(LoaderDirectory)' == ''">$(GameDirectory)/Mods/Loader</LoaderDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Plugin/**/*.cs" />
+    <Compile Include="Core/**/*.cs" />
+    <Compile Include="Randomizers/**/*.cs" />
+    <Compile Include="Patches/**/*.cs" />
+    <EmbeddedResource Include="Data/*.csv" />
+    <!-- Compile against Unity 5.6's actual framework surface, which is smaller than desktop .NET 3.5. -->
+    <Reference Include="mscorlib"><HintPath>$(GameManaged)/mscorlib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System"><HintPath>$(GameManaged)/System.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Core"><HintPath>$(GameManaged)/System.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Xml"><HintPath>$(GameManaged)/System.Xml.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SNSRModLoader"><HintPath>$(LoaderDirectory)/SNSRModLoader.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(LoaderDirectory)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(GameManaged)/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(GameManaged)/Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="ValidateLocalReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GameManaged)/Assembly-CSharp.dll')" Text="Game assemblies not found. Set GameDirectory to the September 2018 game folder." />
+    <Error Condition="!Exists('$(LoaderDirectory)/SNSRModLoader.dll') Or !Exists('$(LoaderDirectory)/0Harmony.dll')" Text="Loader SDK not found. Install SNSRModLoader or set LoaderDirectory to its packaged Mods/Loader folder." />
+  </Target>
+  <Target Name="GenerateUpdateManifest" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/Write-UpdateManifest.ps1&quot; -AssemblyPath &quot;$(TargetPath)&quot; -LoaderDirectory &quot;$(LoaderDirectory)&quot;" />
+  </Target>
+</Project>

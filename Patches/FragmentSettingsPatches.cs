@@ -30,6 +30,18 @@ namespace ItsFrosti.SpeedrunRandomizer
             if (run == null || !run.Blueprints) return;
             var entries = AccessTools.Field(typeof(PDAScanner), "mapping").GetValue(null) as Dictionary<TechType, PDAScanner.EntryData>;
             if (entries == null) return;
+            if (run.GenerationVersion >= 17)
+                foreach (var pair in run.Fragments) {
+                    PDAScanner.EntryData source, target;
+                    if (!entries.TryGetValue(pair.Key, out source) || !entries.TryGetValue(pair.Value, out target)) continue;
+                    int sourceCount, targetCount;
+                    if (!originals.TryGetValue(source, out sourceCount)) sourceCount = source.totalFragments;
+                    if (!originals.TryGetValue(target, out targetCount)) targetCount = target.totalFragments;
+                    // A relocated blueprint should require no more scans than its native
+                    // requirement or the fragment family the chosen habitat supported.
+                    int count = Math.Min(GenerationOptions.MaxFragments, Math.Min(sourceCount, targetCount));
+                    if (target.totalFragments != count) Set(target, count);
+                }
             foreach (var pair in run.FragmentCounts)
             {
                 PDAScanner.EntryData data;
@@ -65,24 +77,39 @@ namespace ItsFrosti.SpeedrunRandomizer
         }
     }
     [HarmonyPatch(typeof(Player), "Start")]
-    internal static class DiscoverEggsPatch
+    internal static class RecipeDiscoveryPatch
     {
         private static void Postfix(ref System.Collections.IEnumerator __result) { __result = DiscoverDuringStart(__result); }
         private static System.Collections.IEnumerator DiscoverDuringStart(System.Collections.IEnumerator original)
         {
-            while (original.MoveNext()) { Discover(); yield return original.Current; }
-            Discover();
+            while (original.MoveNext()) { DiscoverStartingRecipes(); yield return original.Current; }
+            DiscoverStartingRecipes();
         }
-        internal static void Discover()
+        internal static void DiscoverStartingRecipes()
         {
             RunData run = RunManager.Current;
-            if (run == null || !run.Recipes || run.GenerationVersion < 2 || KnownTech.GetTech() == null) return;
+            if (run == null || !run.Recipes || KnownTech.GetTech() == null) return;
+            KnownTech.Add(TechType.EnameledGlass, false);
+            if (run.GenerationVersion < 2) return;
             foreach (ItemInfo item in Catalog.Items) if (item.Category == "Eggs") KnownTech.Add(item.Type, false);
         }
     }
     [HarmonyPatch(typeof(KnownTech), "Deserialize")]
-    internal static class RestoreDiscoveredEggsPatch
+    internal static class RestoreRecipeDiscoveryPatch
     {
-        private static void Postfix() { DiscoverEggsPatch.Discover(); }
+        private static void Postfix() { RecipeDiscoveryPatch.DiscoverStartingRecipes(); }
+    }
+
+    [HarmonyPatch(typeof(KnownTech), "Analyze", new[] { typeof(TechType), typeof(bool) })]
+    internal static class StalkerToothRecipeUnlockPatch
+    {
+        private static void Postfix(TechType techType, bool verbose)
+        {
+            RunData run = RunManager.Current;
+            if (techType != TechType.StalkerTooth || run == null || !run.Recipes) return;
+            foreach (var recipe in run.RecipeMap)
+                if (recipe.Value.Ingredients.Exists(ingredient => ingredient.techType == TechType.StalkerTooth))
+                    KnownTech.Add(recipe.Key, verbose);
+        }
     }
 }

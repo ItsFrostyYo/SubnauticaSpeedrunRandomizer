@@ -71,37 +71,90 @@ namespace ItsFrosti.SpeedrunRandomizer
                 if (prefab.count <= 0 || prefab.probability <= 0 || !ExtraRandomizer.Natural((int)biome.Key)) continue;
                 TechType type = Family(prefab.classId, infos);
                 int id = (int)biome.Key;
-                if (!candidates.ContainsKey(type) || !KeepSite(type, id)) continue;
+                WorldEntityInfo info;
+                if (!candidates.ContainsKey(type) || !KeepSite(type, id) || !infos.TryGetValue(prefab.classId, out info)) continue;
                 HashSet<int> sites;
                 if (!habitats.TryGetValue(type, out sites)) { sites = new HashSet<int>(); habitats.Add(type, sites); }
                 sites.Add(id);
-                WorldEntityInfo info;
-                if (!infos.TryGetValue(prefab.classId, out info)) continue;
                 HashSet<EntitySlot.Type> sizes;
                 if (!geometry.TryGetValue(type, out sizes)) { sizes = new HashSet<EntitySlot.Type>(); geometry.Add(type, sizes); }
                 sizes.Add(info.slotType);
             }
             var sources = new List<TechType>(habitats.Keys);
             sources.Sort();
-            var random = new SeedRandom(SeedRandom.Domain(run.Seed, "native-fragment-habitats-v6"));
+            var random = new SeedRandom(SeedRandom.Domain(run.Seed, "native-fragment-habitats-v18"));
+            var access = new Dictionary<TechType, int>();
+            var seaglideWeights = new Dictionary<TechType, int>();
+            foreach (TechType source in sources) {
+                access.Add(source, OpenWaterDepth(habitats[source]));
+                // A generic wreck site may be indoors. Seaglide needs a floor or
+                // scattered site as well, even if it can also spawn inside a wreck.
+                int exteriorDepth = OpenWaterDepth(habitats[source], exteriorOnly: true);
+                seaglideWeights.Add(source, SeaglideWeight(run.Options.Distribution, exteriorDepth,
+                    habitats[source].Contains((int)BiomeType.GrassyPlateaus_Grass) ||
+                    habitats[source].Contains((int)BiomeType.GrassyPlateaus_Sand) ||
+                    habitats[source].Contains((int)BiomeType.GrassyPlateaus_TechSite_Scattered)));
+            }
             var preferences = new Dictionary<TechType, List<TechType>>();
             foreach (TechType target in sources) {
                 var allowed = sources.FindAll(source => {
-                    if (target == TechType.SeaglideFragment && run.Options.Distribution <= Difficulty.Medium && !AllStarter(habitats[source])) return false;
+                    if (target == TechType.SeaglideFragment) {
+                        if (source == TechType.StasisRifleFragment || seaglideWeights[source] == 0) return false;
+                        if (run.Options.Distribution <= Difficulty.Medium && !AllStarter(habitats[source])) return false;
+                    }
+                    else if (target == TechType.StasisRifleFragment && source == TechType.SeaglideFragment) return false;
+                    else if (source != target && (access[source] == int.MaxValue || access[source] > access[target])) return false;
                     if ((target == TechType.SeamothFragment || target == TechType.ConstructorFragment) && !HasStarter(habitats[source])) return false;
                     foreach (EntitySlot.Type size in geometry[source])
                         if (!candidates[target].Exists(id => infos[id].slotType == size)) return false;
                     return true;
                 });
-                random.Shuffle(allowed);
-                if (allowed.Remove(target)) allowed.Add(target);
+                if (target == TechType.SeaglideFragment) {
+                    var order = new Dictionary<TechType, double>();
+                    foreach (TechType source in allowed)
+                        order.Add(source, -Math.Log(1.0 - random.Unit()) / seaglideWeights[source]);
+                    allowed.Sort((a, b) => order[a].CompareTo(order[b]));
+                }
+                else random.Shuffle(allowed);
                 preferences.Add(target, allowed);
             }
+            // Insert Seaglide last so the matching can move other families to make room for
+            // its highest-ranked feasible habitat. Later assignments cannot displace it.
+            bool hasSeaglide = sources.Remove(TechType.SeaglideFragment);
             random.Shuffle(sources);
             sources.Sort((a, b) => preferences[a].Count.CompareTo(preferences[b].Count));
+            if (hasSeaglide) sources.Add(TechType.SeaglideFragment);
             foreach (TechType target in sources)
                 if (!Assign(target, preferences, run.Fragments, new HashSet<TechType>()))
                     throw new InvalidOperationException("No compatible native fragment habitat for " + target);
+        }
+
+        private static int OpenWaterDepth(HashSet<int> habitats, bool exteriorOnly = false)
+        {
+            int depth = int.MaxValue;
+            foreach (int biome in habitats) {
+                string name = ((BiomeType)biome).ToString();
+                if (biome >= 10000 || ExtraRandomizer.Family(biome) == "crashzone" ||
+                    name.IndexOf("Barrier", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Cave", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Hidden", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Obsolete", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Unused", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (exteriorOnly && name.EndsWith("_TechSite", StringComparison.OrdinalIgnoreCase))) continue;
+                depth = Math.Min(depth, WorldAccess.BiomeDepth(biome));
+            }
+            return depth;
+        }
+
+        private static int SeaglideWeight(Difficulty difficulty, int depth, bool grassyPlateaus)
+        {
+            if (depth == int.MaxValue) return 0;
+            switch (difficulty) {
+                case Difficulty.Low: return depth == 0 ? 12 : depth == 50 ? 4 : depth == 100 ? 1 : 0;
+                case Difficulty.Medium: return depth == 0 ? 7 : depth == 50 ? 6 : depth == 100 ? 2 : 0;
+                case Difficulty.High: return depth <= 50 ? 1 : depth == 100 && grassyPlateaus ? 8 : depth <= 150 ? 4 : 0;
+                default: return depth <= 50 ? 1 : depth == 100 && grassyPlateaus ? 8 : 12;
+            }
         }
 
         private static bool Assign(TechType target, Dictionary<TechType, List<TechType>> preferences,

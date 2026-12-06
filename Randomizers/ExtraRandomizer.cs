@@ -129,36 +129,24 @@ namespace ItsFrosti.SpeedrunRandomizer
             }
 
             foreach (var group in groups) {
-                var random = new SeedRandom(SeedRandom.Domain(run.Seed, "habitat-permutation-v9/" + group.Key));
+                var random = new SeedRandom(SeedRandom.Domain(run.Seed, "habitat-permutation-v16/" + group.Key));
                 if (group.Key == "paired-fish" && group.Value.Count == 6) {
                     AssignFishPairs(run, random);
                     continue;
                 }
-                // Try multiple seeded permutations and retain the one with the fewest unchanged
-                // species. The native assignment always provides a valid fallback.
-                var best = new List<TechType>(group.Value);
+                var habitats = new List<TechType>(group.Value);
                 var targets = new List<TechType>(group.Value);
-                int bestChanges = 0;
-                for (int attempt = 0; attempt < 160 && bestChanges < group.Value.Count; attempt++) {
-                    random.Shuffle(targets);
-                    int changes = 0;
-                    bool valid = true;
-                    for (int i = 0; i < targets.Count && valid; i++) {
-                        TechType source = group.Value[i];
-                        if (source != targets[i]) changes++;
-                        if (targets[i] == TechType.Stalker)
-                            valid = sources[source].Exists(site => WorldAccess.BiomeDepth(site.Biome) <= 200 && salvage.Contains(Family(site.Biome)));
-                        if (targets[i] == TechType.CrabSquid) {
-                            TechType egg;
-                            valid = CrabsquidHabitatAllowed(sources[source]) &&
-                                (!eggs.TryGetValue(source, out egg) || !sources.ContainsKey(egg) || CrabsquidHabitatAllowed(sources[egg]));
-                        }
-                    }
-                    if (!valid || changes <= bestChanges) continue;
-                    best = new List<TechType>(targets);
-                    bestChanges = changes;
-                }
-                for (int i = 0; i < best.Count; i++) run.ExtraMappings.Add(group.Value[i], best[i]);
+                // These two restrictions apply to separate size groups. Reserve one uniformly
+                // chosen compatible habitat in each group, then shuffle everything left over.
+                AssignRestrictedHabitat(run, TechType.Stalker, habitats, targets, random, source =>
+                    sources[source].Exists(site => WorldAccess.BiomeDepth(site.Biome) <= 200 && salvage.Contains(Family(site.Biome))));
+                AssignRestrictedHabitat(run, TechType.CrabSquid, habitats, targets, random, source => {
+                    TechType egg;
+                    return CrabsquidHabitatAllowed(sources[source]) &&
+                        (!eggs.TryGetValue(source, out egg) || !sources.ContainsKey(egg) || CrabsquidHabitatAllowed(sources[egg]));
+                });
+                random.Shuffle(targets);
+                for (int i = 0; i < targets.Count; i++) run.ExtraMappings.Add(habitats[i], targets[i]);
             }
             foreach (TechType source in types) {
                 TechType target = run.ExtraMappings[source];
@@ -188,6 +176,18 @@ namespace ItsFrosti.SpeedrunRandomizer
             }
             run.ExtraSpawns.Sort(Compare);
         }
+
+        private static void AssignRestrictedHabitat(RunData run, TechType target, List<TechType> habitats,
+            List<TechType> targets, SeedRandom random, Predicate<TechType> allowed)
+        {
+            if (!targets.Remove(target)) return;
+            var choices = habitats.FindAll(allowed);
+            // Preserve the native habitat if the distribution provides no eligible alternative.
+            TechType habitat = choices.Count == 0 ? target : choices[random.Next(choices.Count)];
+            habitats.Remove(habitat);
+            run.ExtraMappings.Add(habitat, target);
+        }
+
         private static void RedistributeFish(RunData run, Dictionary<string, WorldEntityInfo> infos,
             Dictionary<TechType, List<string>> models)
         {
@@ -213,7 +213,6 @@ namespace ItsFrosti.SpeedrunRandomizer
                 if (!habitats.TryGetValue(starter, out home)) continue;
                 for (int pass = 0; pass < 2; pass++) {
                     var choices = new List<Action>();
-                    var largerExchanges = new List<Action>();
                     var locals = new List<TechType>(home.Keys); locals.Sort();
                     foreach (TechType local in locals) {
                         var localSites = home[local];
@@ -235,19 +234,17 @@ namespace ItsFrosti.SpeedrunRandomizer
                         foreach (var exchange in exchanges) {
                             TechType visitor = exchange.Key;
                             var destinations = exchange.Value;
-                            Action swap = delegate {
+                            choices.Add(delegate {
                                 ReplaceFishBundle(home, local, visitor, models[visitor][0], used);
                                 int remoteCount = Math.Min(2, destinations.Count);
                                 random.Shuffle(destinations);
                                 for (int i = 0; i < remoteCount; i++)
                                     ReplaceFishBundle(destinations[i], visitor, local, models[local][0], used);
-                            };
-                            (destinations.Count >= 2 ? largerExchanges : choices).Add(swap);
+                            });
                         }
                     }
-                    // Trading one habitat for two varies each species' range while each biome
-                    // keeps its original number of species, spawn counts and probabilities.
-                    if (largerExchanges.Count > 0) choices = largerExchanges;
+                    // One- and two-biome exchanges both qualify. Each affected biome keeps its
+                    // native number of species, spawn counts and probabilities.
                     if (choices.Count == 0) break;
                     choices[random.Next(choices.Count)]();
                 }
@@ -320,10 +317,10 @@ namespace ItsFrosti.SpeedrunRandomizer
                 new[] { TechType.Peeper, TechType.Oculus },
                 new[] { TechType.Eyeye, TechType.LavaEyeye }
             };
-            var order = new List<int> { 0, 1, 2 };
-            random.Shuffle(order);
-            for (int i = 0; i < order.Count; i++) {
-                TechType[] source = pairs[order[i]], target = pairs[order[(i + 1) % order.Count]];
+            var targets = new List<TechType[]>(pairs);
+            random.Shuffle(targets);
+            for (int i = 0; i < pairs.Length; i++) {
+                TechType[] source = pairs[i], target = targets[i];
                 int flip = random.Next(2);
                 run.ExtraMappings.Add(source[0], target[flip]);
                 run.ExtraMappings.Add(source[1], target[1 - flip]);

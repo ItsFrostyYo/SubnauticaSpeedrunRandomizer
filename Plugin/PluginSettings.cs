@@ -134,7 +134,7 @@ namespace ItsFrosti.SpeedrunRandomizer
             panel.AddHeading(tab, "Fragments and Blueprints");
             Hint(panel.AddToggleOption(tab, "Enable Fragments and Blueprints", PluginSettings.Blueprints,
                 delegate(bool value) { PluginSettings.Blueprints = value; PluginSettings.Save(); }), content,
-                "Randomizes fragment spawns and databox blueprints. Fragments replace existing spawn families and use normal scan counts. On Low or Medium Distribution Difficulty, Seaglide stays in the starter biomes.");
+                "Randomizes fragment spawns and databox blueprints. Low and Medium favor shallow Seaglide sites. High favors Grassy Plateaus. Super High allows Seaglide at any depth with an exterior route. Scan requirements fit the assigned habitat.");
             Hint(panel.AddToggleOption(tab, "Randomize Duplicate Scan Rewards", PluginSettings.Options.DuplicateScanRewards,
                 delegate(bool value) { PluginSettings.Options.DuplicateScanRewards = value; PluginSettings.Save(); }), content,
                 "Scanning an already-unlocked fragment gives a seeded random material reward, with a small chance of rare items. Turn off to receive the normal two titanium.");
@@ -158,7 +158,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                 "Allows equipment, tools and upgrades to be used as ingredients in other recipes. Off excludes them from random ingredient selection.");
             Hint(panel.AddToggleOption(tab, "Require Vanilla upgrade chains", PluginSettings.Options.VanillaUpgradeChains,
                 delegate(bool value) { PluginSettings.Options.VanillaUpgradeChains = value; PluginSettings.Save(); }), content,
-                "Requires the previous item in vanilla upgrade chains, such as a knife for a heat blade or depth module 2 for module 3. These required upgrade bases are kept even when tool ingredients are otherwise disabled.");
+                "Keeps the previous item in vanilla upgrade chains, even when tool ingredients are disabled. Enameled Glass also requires one Stalker Tooth.");
             panel.AddHeading(tab, "Extra Randomization");
             Hint(panel.AddChoiceOption(tab, "Creature Randomization", new[] { "Off", "Creatures", "Fish", "Creatures and Fish" }, (int)PluginSettings.Options.Creatures,
                 delegate(int value) { PluginSettings.Options.Creatures = (CreatureMode)value; PluginSettings.Save(); }), content,

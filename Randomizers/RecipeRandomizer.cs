@@ -53,12 +53,12 @@ namespace ItsFrosti.SpeedrunRandomizer
                 return ((int)a.Type).CompareTo((int)b.Type);
             });
             var themes = sorted.FindAll(delegate(ItemInfo item) {
-                return (item.Category == "RawMaterials" || item.Category == "Fish") && item.Depth == 0 &&
-                    string.IsNullOrEmpty(item.Prerequisites) && item.Type != TechType.ScrapMetal && ItemSize(item.Type) == 1;
+                return item.Category == "RawMaterials" && IsBaseThemeMineral(item.Type) && item.Depth == 0 &&
+                    string.IsNullOrEmpty(item.Prerequisites) && ItemSize(item.Type) == 1;
             });
             if (themes.Count == 0) throw new InvalidOperationException("No accessible base theme material.");
             ItemInfo theme = themes[new SeedRandom(SeedRandom.Domain(run.Seed, "base-theme-v2")).Next(themes.Count)];
-            run.BaseTheme = MushroomSwap.Ingredient(run, theme.Type);
+            run.BaseTheme = theme.Type;
 
             while (targets.Count > 0)
             {
@@ -95,6 +95,33 @@ namespace ItsFrosti.SpeedrunRandomizer
                 int actualValue = 0;
                 foreach (IngredientData ingredient in recipe.Ingredients) actualValue += index[ingredient.techType].Value * ingredient.amount;
                 target.Value = Math.Max(1, actualValue);
+                // Other recipes can only use Enameled Glass once its required tooth is reachable.
+                if (run.Options.VanillaUpgradeChains && target.Type == TechType.EnameledGlass)
+                    target.Depth = Math.Max(target.Depth, index[TechType.StalkerTooth].Depth);
+            }
+        }
+        private static bool IsBaseThemeMineral(TechType type)
+        {
+            switch (type)
+            {
+                case TechType.AluminumOxide:
+                case TechType.Copper:
+                case TechType.Diamond:
+                case TechType.Gold:
+                case TechType.Kyanite:
+                case TechType.Lead:
+                case TechType.Lithium:
+                case TechType.Magnetite:
+                case TechType.Nickel:
+                case TechType.Quartz:
+                case TechType.Salt:
+                case TechType.Silver:
+                case TechType.Sulphur: // Crystalline Sulphur, a loose mineral. Cave Sulphur is CrashPowder.
+                case TechType.Titanium:
+                case TechType.UraniniteCrystal:
+                    return true;
+                default:
+                    return false;
             }
         }
         private static int Priority(ItemInfo item)
@@ -128,6 +155,8 @@ namespace ItsFrosti.SpeedrunRandomizer
             TechType upgradeBase;
             if (run.Options.VanillaUpgradeChains && UpgradeChains.Bases.TryGetValue(target.Type, out upgradeBase))
                 Add(recipe, index[upgradeBase], 1, ref occupied, ref value);
+            if (run.Options.VanillaUpgradeChains && target.Type == TechType.EnameledGlass)
+                Add(recipe, index[TechType.StalkerTooth], 1, ref occupied, ref value);
             remaining.RemoveAll(delegate(ItemInfo item) { return recipe.Ingredients.Exists(delegate(IngredientData ingredient) { return ingredient.techType == item.Type; }); });
             while ((recipe.ingredientCount == 0 || value < budget * 0.9) && recipe.ingredientCount < run.Options.MaxTypes && remaining.Count > 0)
             {

@@ -8,7 +8,7 @@ namespace ItsFrosti.SpeedrunRandomizer
 {
     internal sealed class RunData
     {
-        internal const int Ruleset = 14;
+        internal const int Ruleset = 19;
         internal int GenerationVersion = Ruleset;
         internal GenerationOptions Options = new GenerationOptions();
         internal TechType BaseTheme;
@@ -166,10 +166,13 @@ namespace ItsFrosti.SpeedrunRandomizer
             var settings = new XmlReaderSettings { ProhibitDtd = true, XmlResolver = null };
             using (XmlReader reader = XmlReader.Create(path, settings)) document.Load(reader);
             XmlElement root = document.DocumentElement;
-            if (root == null || root.Name != "randomizer" || (root.GetAttribute("ruleset") != "1" && root.GetAttribute("ruleset") != "2" && root.GetAttribute("ruleset") != "3" && root.GetAttribute("ruleset") != "4" && root.GetAttribute("ruleset") != "5" && root.GetAttribute("ruleset") != "6" && root.GetAttribute("ruleset") != "7" && root.GetAttribute("ruleset") != "8" && root.GetAttribute("ruleset") != "9" && root.GetAttribute("ruleset") != "10" && root.GetAttribute("ruleset") != "11" && root.GetAttribute("ruleset") != "12" && root.GetAttribute("ruleset") != "13" && root.GetAttribute("ruleset") != "14"))
+            int ruleset;
+            if (root == null || root.Name != "randomizer" ||
+                !int.TryParse(root.GetAttribute("ruleset"), NumberStyles.None, CultureInfo.InvariantCulture, out ruleset) ||
+                ruleset < 1 || ruleset > Ruleset)
                 throw new FormatException("Unsupported randomizer save ruleset. Keep the matching mod version for this save.");
             var run = new RunData {
-                GenerationVersion = XmlConvert.ToInt32(root.GetAttribute("ruleset")),
+                GenerationVersion = ruleset,
                 Seed = root.GetAttribute("seed"),
                 Blueprints = XmlConvert.ToBoolean(root.GetAttribute("blueprints")),
                 Recipes = XmlConvert.ToBoolean(root.GetAttribute("recipes")),

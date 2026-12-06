@@ -8,7 +8,7 @@ namespace ItsFrosti.SpeedrunRandomizer
 {
     internal sealed class RunData
     {
-        internal const int Ruleset = 19;
+        internal const int Ruleset = 20;
         internal int GenerationVersion = Ruleset;
         internal GenerationOptions Options = new GenerationOptions();
         internal TechType BaseTheme;
@@ -53,6 +53,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                     writer.WriteAttributeString("largerFish", XmlConvert.ToString(Options.LargerFish));
                     writer.WriteAttributeString("tools", XmlConvert.ToString(Options.Tools));
                     writer.WriteAttributeString("upgradeChains", XmlConvert.ToString(Options.VanillaUpgradeChains));
+                    if (GenerationVersion >= 20) writer.WriteAttributeString("randomizeHatchingEnzymes", XmlConvert.ToString(Options.RandomizeHatchingEnzymes));
                     writer.WriteAttributeString("cost", ((int)Options.RecipeCost).ToString(CultureInfo.InvariantCulture));
                     writer.WriteAttributeString("distribution", ((int)Options.Distribution).ToString(CultureInfo.InvariantCulture));
                     writer.WriteAttributeString("baseTheme", BaseTheme.ToString());
@@ -218,6 +219,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                 LargerFish = XmlConvert.ToBoolean(options.GetAttribute("largerFish")),
                 Tools = XmlConvert.ToBoolean(options.GetAttribute("tools")),
                 VanillaUpgradeChains = XmlConvert.ToBoolean(options.GetAttribute("upgradeChains")),
+                RandomizeHatchingEnzymes = GenerationVersion >= 20 && XmlConvert.ToBoolean(options.GetAttribute("randomizeHatchingEnzymes")),
                 RecipeCost = (Difficulty)cost, Distribution = (Difficulty)distribution
             };
             if (GenerationVersion >= 3)

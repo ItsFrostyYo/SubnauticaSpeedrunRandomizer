@@ -36,8 +36,10 @@ namespace ItsFrosti.SpeedrunRandomizer
                 LeviathanHabitats.Generate(run);
                 WorldAccess.Generate(run);
                 if (run.Recipes) RecipeRandomizer.Generate(run);
-                run.Save(path);
+                // Constructable.Start caches CraftData ingredients. Publish the active
+                // run before game objects initialize so building and refunds see its recipe.
                 Current = run;
+                run.Save(path);
                 Plugin.Context.Logger.Info("Started seed '" + run.Seed + "': Blueprints=" + run.Blueprints +
                     ", Recipes=" + run.Recipes + ", Spawn=" + run.Spawn + ".");
             }

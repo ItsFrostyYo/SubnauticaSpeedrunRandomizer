@@ -43,7 +43,7 @@ namespace ItsFrosti.SpeedrunRandomizer
             var targets = sorted.FindAll(delegate(ItemInfo item) {
                 return item.Category != "RawMaterials" && item.Category != "Fish" && item.Category != "Seeds" &&
                     item.Category != "Eggs" && item.Category != "EggsHatched" && item.Category != "Fragments" &&
-                    item.Type != TechType.HatchingEnzymes && getOriginal(item.Type) != null;
+                    (item.Type != TechType.HatchingEnzymes || run.Options.RandomizeHatchingEnzymes) && getOriginal(item.Type) != null;
             });
             targets.Sort(delegate(ItemInfo a, ItemInfo b) {
                 int rankA = Priority(a), rankB = Priority(b);
@@ -88,6 +88,8 @@ namespace ItsFrosti.SpeedrunRandomizer
                 if (candidates.Count == 0) throw new InvalidOperationException("No usable ingredients for " + target.Type);
                 var random = new SeedRandom(SeedRandom.Add(SeedRandom.Domain(run.Seed, "balanced-recipes-v2"), (int)target.Type));
                 var recipe = Build(run, target, original, candidates, theme, index, random);
+                if (target.Type == TechType.HatchingEnzymes && run.Options.RandomizeHatchingEnzymes)
+                    recipe = BuildHatchingEnzymes(run, original, sorted, index, random);
                 for (int i = 0; i < original.linkedItemCount; i++) recipe.Linked.Add(original.GetLinkedItem(i));
                 run.RecipeMap.Add(target.Type, MushroomSwap.Recipe(run, recipe));
                 foreach (IngredientData ingredient in recipe.Ingredients) dependencies.Add(ingredient.techType, target.Type);
@@ -100,6 +102,48 @@ namespace ItsFrosti.SpeedrunRandomizer
                     target.Depth = Math.Max(target.Depth, index[TechType.StalkerTooth].Depth);
             }
         }
+        private static RecipeData BuildHatchingEnzymes(RunData run, ITechData original,
+            List<ItemInfo> items, Dictionary<TechType, ItemInfo> index, SeedRandom random)
+        {
+            var plants = items.FindAll(item => item.Category == "Seeds" && item.Type != TechType.CreepvineSeedCluster &&
+                (string.IsNullOrEmpty(item.Prerequisites) || item.Prerequisites == "Knife"));
+            plants.Sort((a, b) => ((int)a.Type).CompareTo((int)b.Type));
+            if (plants.Count < 2) throw new InvalidOperationException("Hatching Enzymes needs at least two obtainable plant ingredients.");
+            random.Shuffle(plants);
+            var recipe = new RecipeData(original.craftAmount);
+            double value = 0;
+            int occupied = 0;
+            for (int i = 0; i < 2; i++)
+                Add(recipe, plants[i], 1, ref occupied, ref value);
+            double budget = Math.Max(value, index[TechType.HatchingEnzymes].Value * run.Options.CostMultiplier);
+            int attempts = Math.Min(plants.Count, run.Options.MaxTypes);
+            for (int i = 2; i < attempts && recipe.ingredientCount < run.Options.MaxTypes &&
+                value < budget * 0.9 && occupied < run.Options.MaxSize; i++)
+            {
+                var candidates = items.FindAll(item =>
+                    item.Type != TechType.HatchingEnzymes && item.Category != "Fragments" &&
+                    item.Depth <= index[TechType.HatchingEnzymes].Depth &&
+                    (item.Category == "RawMaterials" || item.Category == "Seeds" || item.Category == "BasicMaterials" ||
+                     item.Category == "AdvancedMaterials" || item.Category == "Electronics") &&
+                    !recipe.Ingredients.Exists(ingredient => ingredient.techType == item.Type) &&
+                    ItemSize(item.Type) <= run.Options.MaxSize - occupied &&
+                    (item.Category != "BasicMaterials" && item.Category != "AdvancedMaterials" &&
+                     item.Category != "Electronics" || run.RecipeMap.ContainsKey(item.Type)));
+                if (candidates.Count == 0) break;
+                candidates.Sort((a, b) => ((int)a.Type).CompareTo((int)b.Type));
+                ItemInfo chosen = candidates[random.Next(candidates.Count)];
+                int maximum = Math.Min(run.Options.MaxPerIngredient,
+                    Math.Min((run.Options.MaxSize - occupied) / ItemSize(chosen.Type),
+                        Math.Max(1, (int)((budget * 1.1 - value) / chosen.Value))));
+                if (maximum < 1) continue;
+                int amount = run.Options.Quantity(random, maximum);
+                Add(recipe, chosen, amount, ref occupied, ref value);
+            }
+            if (occupied > run.Options.MaxSize)
+                throw new InvalidOperationException("Hatching Enzymes exceeds the recipe inventory limit.");
+            return recipe;
+        }
+
         private static bool IsBaseThemeMineral(TechType type)
         {
             switch (type)

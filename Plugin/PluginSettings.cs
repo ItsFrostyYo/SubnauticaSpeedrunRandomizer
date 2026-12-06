@@ -33,6 +33,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                 LargerFish = file.Get("UseLargerFishAndHatchables", false),
                 Tools = file.Get("MakeRecipesRequireTools", false),
                 VanillaUpgradeChains = file.Get("RequireVanillaUpgradeChains", false),
+                RandomizeHatchingEnzymes = file.Get("RandomizeHatchingEnzymes", false),
                 RecipeCost = ValidEnum(file.Get("RecipeCost", Difficulty.Medium), Difficulty.Medium),
                 Distribution = ValidEnum(file.Get("DistributionDifficulty", Difficulty.Medium), Difficulty.Medium),
                 SpawnMode = ValidEnum(file.Get("SpawnMode", file.Get("Spawn", true) ? SpawnMode.Random : SpawnMode.Vanilla), SpawnMode.Random)
@@ -77,6 +78,7 @@ namespace ItsFrosti.SpeedrunRandomizer
             file.Set("UseLargerFishAndHatchables", Options.LargerFish);
             file.Set("MakeRecipesRequireTools", Options.Tools);
             file.Set("RequireVanillaUpgradeChains", Options.VanillaUpgradeChains);
+            file.Set("RandomizeHatchingEnzymes", Options.RandomizeHatchingEnzymes);
             file.Set("RecipeCost", Options.RecipeCost); file.Set("DistributionDifficulty", Options.Distribution);
             file.Save();
         }
@@ -143,6 +145,9 @@ namespace ItsFrosti.SpeedrunRandomizer
             Hint(panel.AddToggleOption(tab, "Enable Random Recipes", PluginSettings.Recipes,
                 delegate(bool value) { PluginSettings.Recipes = value; PluginSettings.Save(); }), content,
                 "Randomizes recipes using Balanced mode. Basic fish, seeds and eggs are included, eggs are automatically discovered, and structural base parts share a common ingredient.");
+            Hint(panel.AddToggleOption(tab, "Randomize Hatching Enzymes", PluginSettings.Options.RandomizeHatchingEnzymes,
+                delegate(bool value) { PluginSettings.Options.RandomizeHatchingEnzymes = value; PluginSettings.Save(); }), content,
+                "Replaces the Hatching Enzymes recipe with a seeded recipe that always includes at least two obtainable plant ingredients and uses only already reachable ingredients.");
             string[] levels = { "Low", "Medium", "High", "Super High" };
             Hint(panel.AddChoiceOption(tab, "Recipe Cost", levels, (int)PluginSettings.Options.RecipeCost,
                 delegate(int value) { PluginSettings.Options.RecipeCost = (Difficulty)value; PluginSettings.Save(); }), content,
@@ -273,6 +278,7 @@ namespace ItsFrosti.SpeedrunRandomizer
         internal bool LargerFish;
         internal bool Tools;
         internal bool VanillaUpgradeChains;
+        internal bool RandomizeHatchingEnzymes;
         internal Difficulty RecipeCost = Difficulty.Medium;
         internal Difficulty Distribution = Difficulty.Medium;
         internal SpawnMode SpawnMode = SpawnMode.Random;

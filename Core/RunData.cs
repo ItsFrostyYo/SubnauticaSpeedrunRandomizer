@@ -8,7 +8,7 @@ namespace ItsFrosti.SpeedrunRandomizer
 {
     internal sealed class RunData
     {
-        internal const int Ruleset = 20;
+        internal const int Ruleset = 21;
         internal int GenerationVersion = Ruleset;
         internal GenerationOptions Options = new GenerationOptions();
         internal TechType BaseTheme;
@@ -55,6 +55,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                     writer.WriteAttributeString("upgradeChains", XmlConvert.ToString(Options.VanillaUpgradeChains));
                     if (GenerationVersion >= 20) writer.WriteAttributeString("randomizeHatchingEnzymes", XmlConvert.ToString(Options.RandomizeHatchingEnzymes));
                     writer.WriteAttributeString("cost", ((int)Options.RecipeCost).ToString(CultureInfo.InvariantCulture));
+                    if (GenerationVersion >= 21) writer.WriteAttributeString("directDifficultyScale", ((int)Options.DirectDifficultyScale).ToString(CultureInfo.InvariantCulture));
                     writer.WriteAttributeString("distribution", ((int)Options.Distribution).ToString(CultureInfo.InvariantCulture));
                     writer.WriteAttributeString("baseTheme", BaseTheme.ToString());
                     if (GenerationVersion >= 3) writer.WriteAttributeString("spawnMode", ((int)Options.SpawnMode).ToString(CultureInfo.InvariantCulture));
@@ -214,13 +215,17 @@ namespace ItsFrosti.SpeedrunRandomizer
             if (options == null) throw new FormatException("Saved randomizer options are missing.");
             int cost = XmlConvert.ToInt32(options.GetAttribute("cost")), distribution = XmlConvert.ToInt32(options.GetAttribute("distribution"));
             if (cost < 0 || cost > 3 || distribution < 0 || distribution > 3) throw new FormatException("Invalid saved recipe preset.");
+            int directDifficultyScale = GenerationVersion >= 21
+                ? XmlConvert.ToInt32(options.GetAttribute("directDifficultyScale")) : cost;
+            if (directDifficultyScale < 0 || directDifficultyScale > 3) throw new FormatException("Invalid saved direct difficulty scale.");
             Options = new GenerationOptions {
                 DuplicateScanRewards = XmlConvert.ToBoolean(options.GetAttribute("duplicateRewards")),
                 LargerFish = XmlConvert.ToBoolean(options.GetAttribute("largerFish")),
                 Tools = XmlConvert.ToBoolean(options.GetAttribute("tools")),
                 VanillaUpgradeChains = XmlConvert.ToBoolean(options.GetAttribute("upgradeChains")),
                 RandomizeHatchingEnzymes = GenerationVersion >= 20 && XmlConvert.ToBoolean(options.GetAttribute("randomizeHatchingEnzymes")),
-                RecipeCost = (Difficulty)cost, Distribution = (Difficulty)distribution
+                RecipeCost = (Difficulty)cost, DirectDifficultyScale = (Difficulty)directDifficultyScale,
+                Distribution = (Difficulty)distribution
             };
             if (GenerationVersion >= 3)
             {

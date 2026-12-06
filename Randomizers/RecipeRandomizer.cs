@@ -72,7 +72,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                 if (original.ingredientCount == 0) continue;
                 HashSet<TechType> blocked = dependencies.Requiring(target.Type);
                 var candidates = sorted.FindAll(delegate(ItemInfo material) {
-                    if (material.Type == target.Type || material.Depth > IngredientDepthLimit(target.Depth, run.Options.RecipeCost) ||
+                    if (material.Type == target.Type || material.Depth > IngredientDepthLimit(target.Depth, run.Options.DirectDifficultyScale) ||
                         material.Type == TechType.ScrapMetal) return false;
                     bool collectible = IsCollectible(material, run.Options);
                     bool crafted = run.RecipeMap.ContainsKey(material.Type) &&
@@ -82,7 +82,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                     if (material.Type == TechType.PrecursorIonCrystal) return Contains(original, material.Type);
                     // Keep terminal materials out of unrelated recipes unless their new habitat is shallow.
                     if (material.Type == TechType.Kyanite && !Contains(original, material.Type) && !WorldAccess.IsMovedShallowMineral(run, material.Type)) return false;
-                    if (run.Options.RecipeCost == Difficulty.SuperHigh && material.Type == TechType.Kyanite &&
+                    if (run.Options.DirectDifficultyScale == Difficulty.SuperHigh && material.Type == TechType.Kyanite &&
                         !WorldAccess.IsMovedShallowMineral(run, material.Type)) return false;
                     if (target.Category.StartsWith("Base", StringComparison.Ordinal) && material.Type == TechType.Builder) return false;
                     if (!HarvestReady(material, run.RecipeMap)) return false;
@@ -111,7 +111,7 @@ namespace ItsFrosti.SpeedrunRandomizer
         private static RecipeData BuildHatchingEnzymes(RunData run, ITechData original,
             List<ItemInfo> items, Dictionary<TechType, ItemInfo> index, SeedRandom random)
         {
-            int depthLimit = IngredientDepthLimit(index[TechType.HatchingEnzymes].Depth, run.Options.RecipeCost);
+            int depthLimit = IngredientDepthLimit(index[TechType.HatchingEnzymes].Depth, run.Options.DirectDifficultyScale);
             var plants = items.FindAll(item => item.Category == "Seeds" && item.Type != TechType.CreepvineSeedCluster &&
                 item.Depth <= depthLimit &&
                 (string.IsNullOrEmpty(item.Prerequisites) || item.Prerequisites == "Knife"));
@@ -139,7 +139,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                      item.Category != "Electronics" || run.RecipeMap.ContainsKey(item.Type)));
                 if (candidates.Count == 0) break;
                 candidates.Sort((a, b) => ((int)a.Type).CompareTo((int)b.Type));
-                ItemInfo chosen = ChooseIngredient(candidates, random, run.Options.RecipeCost);
+                ItemInfo chosen = ChooseIngredient(candidates, random, run.Options.DirectDifficultyScale);
                 int maximum = Math.Min(run.Options.MaxPerIngredient,
                     Math.Min((run.Options.MaxSize - occupied) / ItemSize(chosen.Type),
                         Math.Max(1, (int)((budget * 1.1 - value) / chosen.Value))));
@@ -232,7 +232,7 @@ namespace ItsFrosti.SpeedrunRandomizer
                     var affordable = usable.FindAll(delegate(ItemInfo item) { return item.Value <= Math.Max(10, budget * 1.1 - value); });
                     if (affordable.Count > 0) usable = affordable;
                 }
-                ItemInfo chosen = ChooseIngredient(usable, random, run.Options.RecipeCost); remaining.Remove(chosen);
+                ItemInfo chosen = ChooseIngredient(usable, random, run.Options.DirectDifficultyScale); remaining.Remove(chosen);
                 int maximum = Math.Min(run.Options.MaxPerIngredient, Math.Max(1, (int)((budget * 1.1 - value) / chosen.Value)));
                 maximum = Math.Min(maximum, (run.Options.MaxSize - occupied) / ItemSize(chosen.Type));
                 if (IsToolCategory(chosen.Category) || chosen.Category == "Eggs" || chosen.Category == "EggsHatched") maximum = Math.Min(maximum, 1);

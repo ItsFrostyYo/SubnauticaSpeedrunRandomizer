@@ -21,6 +21,7 @@ namespace ItsFrosti.SpeedrunRandomizer
         internal static void Initialize(SettingsFile settings)
         {
             file = settings;
+            Difficulty savedRecipeCost = ValidEnum(file.Get("RecipeCost", Difficulty.Medium), Difficulty.Medium);
             Blueprints = file.Get("Blueprints", true);
             Recipes = file.Get("Recipes", true);
             Seed = NormalizeSeed(file.Get("Seed", ""));
@@ -34,7 +35,8 @@ namespace ItsFrosti.SpeedrunRandomizer
                 Tools = file.Get("MakeRecipesRequireTools", false),
                 VanillaUpgradeChains = file.Get("RequireVanillaUpgradeChains", false),
                 RandomizeHatchingEnzymes = file.Get("RandomizeHatchingEnzymes", false),
-                RecipeCost = ValidEnum(file.Get("RecipeCost", Difficulty.Medium), Difficulty.Medium),
+                RecipeCost = savedRecipeCost,
+                DirectDifficultyScale = ValidEnum(file.Get("DirectDifficultyScale", savedRecipeCost), savedRecipeCost),
                 Distribution = ValidEnum(file.Get("DistributionDifficulty", Difficulty.Medium), Difficulty.Medium),
                 SpawnMode = ValidEnum(file.Get("SpawnMode", file.Get("Spawn", true) ? SpawnMode.Random : SpawnMode.Vanilla), SpawnMode.Random)
             };
@@ -79,7 +81,8 @@ namespace ItsFrosti.SpeedrunRandomizer
             file.Set("MakeRecipesRequireTools", Options.Tools);
             file.Set("RequireVanillaUpgradeChains", Options.VanillaUpgradeChains);
             file.Set("RandomizeHatchingEnzymes", Options.RandomizeHatchingEnzymes);
-            file.Set("RecipeCost", Options.RecipeCost); file.Set("DistributionDifficulty", Options.Distribution);
+            file.Set("RecipeCost", Options.RecipeCost); file.Set("DirectDifficultyScale", Options.DirectDifficultyScale);
+            file.Set("DistributionDifficulty", Options.Distribution);
             file.Save();
         }
     }
@@ -151,7 +154,10 @@ namespace ItsFrosti.SpeedrunRandomizer
             string[] levels = { "Low", "Medium", "High", "Super High" };
             Hint(panel.AddChoiceOption(tab, "Recipe Cost", levels, (int)PluginSettings.Options.RecipeCost,
                 delegate(int value) { PluginSettings.Options.RecipeCost = (Difficulty)value; PluginSettings.Save(); }), content,
-                "Balanced recipe value multiplier:\nLow: 0.50\nMedium: 1.00\nHigh: 2.00\nSuper High: 3.00\nRecipes still obey the Distribution Difficulty limits.");
+                "Sets the recipe ingredient-value budget multiplier. Low: 0.50x, Medium: 1.00x, High: 2.00x, Super High: 3.00x. This controls ingredient value, not biome depth.");
+            Hint(panel.AddChoiceOption(tab, "Direct Difficulty Scale", levels, (int)PluginSettings.Options.DirectDifficultyScale,
+                delegate(int value) { PluginSettings.Options.DirectDifficultyScale = (Difficulty)value; PluginSettings.Save(); }), content,
+                "Controls how far ingredient sources may be from the recipe's normal progression depth, and how strongly deeper sources are favored. Low preserves the original shallow progression. Higher settings allow and favor harder biomes, capped at Deep Grand Reef; Lost River and Lava Zone sources are excluded unless randomized shallower.");
             Hint(panel.AddChoiceOption(tab, "Distribution Difficulty", levels, (int)PluginSettings.Options.Distribution,
                 delegate(int value) { PluginSettings.Options.Distribution = (Difficulty)value; PluginSettings.Save(); }), content,
                 "Controls quantity weighting and recipe limits. Limits are: single ingredient / ingredient types / inventory slots.\nLow: 3 / 5 / 12\nMedium: 4 / 6 / 20\nHigh: 6 / 8 / 30\nSuper High: 8 / 10 / 40");
@@ -280,6 +286,7 @@ namespace ItsFrosti.SpeedrunRandomizer
         internal bool VanillaUpgradeChains;
         internal bool RandomizeHatchingEnzymes;
         internal Difficulty RecipeCost = Difficulty.Medium;
+        internal Difficulty DirectDifficultyScale = Difficulty.Medium;
         internal Difficulty Distribution = Difficulty.Medium;
         internal SpawnMode SpawnMode = SpawnMode.Random;
         internal double CostMultiplier { get { return new[] { 0.5, 1.0, 2.0, 3.0 }[(int)RecipeCost]; } }

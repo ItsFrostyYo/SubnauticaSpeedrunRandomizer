@@ -22,10 +22,10 @@ namespace ItsFrosti.SpeedrunRandomizer
     {
         public const string PluginId = "ItsFrosti.SpeedrunRandomizer";
         public const string PluginName = "Speedrun Randomizer";
-        public const string PluginVersion = "1.1.1";
+        public const string PluginVersion = "1.1.2";
 
         public const string UpdateRepository = "ItsFrostyYo/SubnauticaSpeedrunRandomizer";
-        public const string UpdateManifestUrl = "https://raw.githubusercontent.com/" + UpdateRepository + "/main/dist/mod-updates.xml";
+        public const string UpdateManifestUrl = "https://raw.githubusercontent.com/" + UpdateRepository + "/main/dist/mod-update.xml";
 
         internal static PluginContext Context { get; private set; }
 

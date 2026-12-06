@@ -35,7 +35,7 @@ Write-Host "DLL: $dll"
 Write-Host "SHA256: $($plugin[0].Sha256)"
 
 # The project regenerates this even for a plain dotnet build.
-[xml]$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dist/mod-updates.xml') -Raw
+[xml]$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dist/mod-update.xml') -Raw
 if ($manifest.modUpdate.sha256 -ne $plugin[0].Sha256 -or $manifest.modUpdate.version -ne $plugin[0].Version) {
     throw 'Generated update manifest does not match the validated DLL.'
 }

@@ -14,7 +14,7 @@ if ($warnings.Count) { throw ($warnings -join '; ') }
 $info = @($plugins | Where-Object Path -eq $AssemblyPath)
 if ($info.Count -ne 1 -or $info[0].Id -ne 'ItsFrosti.SpeedrunRandomizer' -or -not $info[0].AutomaticUpdate) { throw 'Invalid updater registration.' }
 $info = $info[0]
-$expectedUrl = "https://raw.githubusercontent.com/$($info.UpdateRepository)/main/dist/mod-updates.xml"
+$expectedUrl = "https://raw.githubusercontent.com/$($info.UpdateRepository)/main/dist/mod-update.xml"
 if ($info.UpdateRepository -ne 'ItsFrostyYo/SubnauticaSpeedrunRandomizer' -or $info.UpdateManifestUrl -ne $expectedUrl) { throw 'Invalid updater hosting metadata.' }
 $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($AssemblyPath)
 try {
@@ -34,6 +34,6 @@ foreach ($versionTarget in $info.Targets) {
     $element.SetAttribute('version', $versionTarget.ToString())
     [void]$manifest.modUpdate.AppendChild($element)
 }
-$path = Join-Path ([IO.Path]::GetDirectoryName($AssemblyPath)) 'mod-updates.xml'
+$path = Join-Path ([IO.Path]::GetDirectoryName($AssemblyPath)) 'mod-update.xml'
 $manifest.Save($path)
-Write-Host "Generated mod-updates.xml for v$($info.Version) ($($info.Sha256))."
+Write-Host "Generated mod-update.xml for v$($info.Version) ($($info.Sha256))."

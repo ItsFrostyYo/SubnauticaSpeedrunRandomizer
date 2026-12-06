@@ -79,4 +79,24 @@ namespace ItsFrosti.SpeedrunRandomizer
             return __exception;
         }
     }
+
+    [HarmonyPatch(typeof(Poop), "Perform")]
+    internal static class SeaTreaderOutcropPatch
+    {
+        private static void Prefix(Poop __instance)
+        {
+            RunData run = RunManager.Current;
+            if (run == null || __instance.recourcePrefab == null) return;
+
+            // Sea Treaders use the Poop action's resource prefab for their stepped-out
+            // outcrop. The vanilla prefab is Shale; reuse the run's seeded outcrop
+            // permutation so this source follows the same mapping as world outcrops.
+            TechType replacement;
+            if (!run.ExtraMappings.TryGetValue(TechType.ShaleChunk, out replacement) ||
+                CraftData.GetTechType(__instance.recourcePrefab) != TechType.ShaleChunk) return;
+
+            GameObject prefab = CraftData.GetPrefabForTechType(replacement, false);
+            if (prefab != null) __instance.recourcePrefab = prefab;
+        }
+    }
 }

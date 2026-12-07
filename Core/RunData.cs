@@ -8,7 +8,7 @@ namespace ItsFrosti.SpeedrunRandomizer
 {
     internal sealed class RunData
     {
-        internal const int Ruleset = 21;
+        internal const int Ruleset = 22;
         internal int GenerationVersion = Ruleset;
         internal GenerationOptions Options = new GenerationOptions();
         internal TechType BaseTheme;

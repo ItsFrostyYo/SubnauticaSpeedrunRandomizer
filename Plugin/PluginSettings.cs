@@ -98,6 +98,7 @@ namespace ItsFrosti.SpeedrunRandomizer
             uGUI_OptionsPanel panel = __instance;
             int tab = panel.AddTab("Randomizer");
             panel.AddHeading(tab, "Randomizer Mod");
+            string[] levels = { "Low", "Medium", "High", "Super High" };
             InputField seed = null;
             bool syncingSeed = false;
             uGUI_Choice seedType = panel.AddChoiceOption(tab, "Seed Type", new[] { "Random", "Seeded" }, (int)PluginSettings.SeedType,
@@ -124,6 +125,9 @@ namespace ItsFrosti.SpeedrunRandomizer
             });
             Hint(seedType, content, "Random chooses a fresh seed for each new game and remembers the text below. Seeded uses the seed entered below. Typing a seed selects Seeded; clearing it selects Random. Settings apply to new games.");
             Hint(seed, content, "Click the box and type a seed, or leave it empty for a random seed. Numbers and case-sensitive text are supported (up to 128 characters). The current world's seed appears in F1, independently of this new-game setting.");
+            Hint(panel.AddChoiceOption(tab, "Direct Difficulty Scale", levels, (int)PluginSettings.Options.DirectDifficultyScale,
+                delegate(int value) { PluginSettings.Options.DirectDifficultyScale = (Difficulty)value; PluginSettings.Save(); }), content,
+                "Controls recipe ingredient depth and fragment habitat randomization. Low preserves the original progression. Medium and High move most fragments away from their native biomes; Super High allows the broadest habitat changes. Recipe ingredient sources remain capped as described by the recipe progression rules.");
 
             panel.AddHeading(tab, "Spawn");
             SpawnMode[] spawnChoices = { SpawnMode.Vanilla, SpawnMode.EntireSafeShallows, SpawnMode.RandomMoreShallow,
@@ -151,13 +155,9 @@ namespace ItsFrosti.SpeedrunRandomizer
             Hint(panel.AddToggleOption(tab, "Randomize Hatching Enzymes", PluginSettings.Options.RandomizeHatchingEnzymes,
                 delegate(bool value) { PluginSettings.Options.RandomizeHatchingEnzymes = value; PluginSettings.Save(); }), content,
                 "Replaces the Hatching Enzymes recipe with a seeded recipe that always includes at least two obtainable plant ingredients and uses only already reachable ingredients.");
-            string[] levels = { "Low", "Medium", "High", "Super High" };
             Hint(panel.AddChoiceOption(tab, "Recipe Cost", levels, (int)PluginSettings.Options.RecipeCost,
                 delegate(int value) { PluginSettings.Options.RecipeCost = (Difficulty)value; PluginSettings.Save(); }), content,
                 "Sets the recipe ingredient-value budget multiplier. Low: 0.50x, Medium: 1.00x, High: 2.00x, Super High: 3.00x. This controls ingredient value, not biome depth.");
-            Hint(panel.AddChoiceOption(tab, "Direct Difficulty Scale", levels, (int)PluginSettings.Options.DirectDifficultyScale,
-                delegate(int value) { PluginSettings.Options.DirectDifficultyScale = (Difficulty)value; PluginSettings.Save(); }), content,
-                "Controls how far ingredient sources may be from the recipe's normal progression depth, and how strongly deeper sources are favored. Low preserves the original shallow progression. Higher settings allow and favor harder biomes, capped at Deep Grand Reef; Lost River and Lava Zone sources are excluded unless randomized shallower.");
             Hint(panel.AddChoiceOption(tab, "Distribution Difficulty", levels, (int)PluginSettings.Options.Distribution,
                 delegate(int value) { PluginSettings.Options.Distribution = (Difficulty)value; PluginSettings.Save(); }), content,
                 "Controls quantity weighting and recipe limits. Limits are: single ingredient / ingredient types / inventory slots.\nLow: 3 / 5 / 12\nMedium: 4 / 6 / 20\nHigh: 6 / 8 / 30\nSuper High: 8 / 10 / 40");

@@ -85,12 +85,13 @@ namespace ItsFrosti.SpeedrunRandomizer
             var random = new SeedRandom(SeedRandom.Domain(run.Seed, "native-fragment-habitats-v18"));
             var access = new Dictionary<TechType, int>();
             var seaglideWeights = new Dictionary<TechType, int>();
+            Difficulty directDifficulty = run.Options.DirectDifficultyScale;
             foreach (TechType source in sources) {
                 access.Add(source, OpenWaterDepth(habitats[source]));
                 // A generic wreck site may be indoors. Seaglide needs a floor or
                 // scattered site as well, even if it can also spawn inside a wreck.
                 int exteriorDepth = OpenWaterDepth(habitats[source], exteriorOnly: true);
-                seaglideWeights.Add(source, SeaglideWeight(run.Options.Distribution, exteriorDepth,
+                seaglideWeights.Add(source, SeaglideWeight(directDifficulty, exteriorDepth,
                     habitats[source].Contains((int)BiomeType.GrassyPlateaus_Grass) ||
                     habitats[source].Contains((int)BiomeType.GrassyPlateaus_Sand) ||
                     habitats[source].Contains((int)BiomeType.GrassyPlateaus_TechSite_Scattered)));
@@ -99,11 +100,13 @@ namespace ItsFrosti.SpeedrunRandomizer
             foreach (TechType target in sources) {
                 var allowed = sources.FindAll(source => {
                     if (target == TechType.SeaglideFragment) {
-                        if (source == TechType.StasisRifleFragment || seaglideWeights[source] == 0) return false;
-                        if (run.Options.Distribution <= Difficulty.Medium && !AllStarter(habitats[source])) return false;
+                        if ((source == TechType.StasisRifleFragment && directDifficulty != Difficulty.SuperHigh) ||
+                            seaglideWeights[source] == 0) return false;
+                        if (directDifficulty <= Difficulty.Medium && !AllStarter(habitats[source])) return false;
                     }
                     else if (target == TechType.StasisRifleFragment && source == TechType.SeaglideFragment) return false;
-                    else if (source != target && (access[source] == int.MaxValue || access[source] > access[target])) return false;
+                    else if (source != target && (access[source] == int.MaxValue ||
+                        (directDifficulty != Difficulty.SuperHigh && access[source] > access[target] + FragmentDepthAllowance(directDifficulty)))) return false;
                     if ((target == TechType.SeamothFragment || target == TechType.ConstructorFragment) && !HasStarter(habitats[source])) return false;
                     foreach (EntitySlot.Type size in geometry[source])
                         if (!candidates[target].Exists(id => infos[id].slotType == size)) return false;
@@ -114,19 +117,39 @@ namespace ItsFrosti.SpeedrunRandomizer
                     foreach (TechType source in allowed)
                         order.Add(source, -Math.Log(1.0 - random.Unit()) / seaglideWeights[source]);
                     allowed.Sort((a, b) => order[a].CompareTo(order[b]));
+                } else random.Shuffle(allowed);
+                if (directDifficulty >= Difficulty.Medium && allowed.Count > 1) {
+                    // Prefer a full derangement so the original blueprint family does
+                    // not remain in its native habitat when a compatible swap exists.
+                    if (allowed.Remove(target)) allowed.Add(target);
                 }
-                else random.Shuffle(allowed);
                 preferences.Add(target, allowed);
             }
             // Insert Seaglide last so the matching can move other families to make room for
             // its highest-ranked feasible habitat. Later assignments cannot displace it.
-            bool hasSeaglide = sources.Remove(TechType.SeaglideFragment);
-            random.Shuffle(sources);
-            sources.Sort((a, b) => preferences[a].Count.CompareTo(preferences[b].Count));
-            if (hasSeaglide) sources.Add(TechType.SeaglideFragment);
-            foreach (TechType target in sources)
-                if (!Assign(target, preferences, run.Fragments, new HashSet<TechType>()))
-                    throw new InvalidOperationException("No compatible native fragment habitat for " + target);
+            var assignmentOrder = new List<TechType>(sources);
+            bool hasSeaglide = assignmentOrder.Remove(TechType.SeaglideFragment);
+            random.Shuffle(assignmentOrder);
+            assignmentOrder.Sort((a, b) => preferences[a].Count.CompareTo(preferences[b].Count));
+            if (hasSeaglide) assignmentOrder.Add(TechType.SeaglideFragment);
+
+            // First require every family to leave its native habitat at Medium and above.
+            // If no complete compatible derangement exists, retry with identity choices
+            // available, so every blueprint still has a valid habitat.
+            if (directDifficulty >= Difficulty.Medium) {
+                var swaps = new Dictionary<TechType, List<TechType>>();
+                foreach (TechType target in sources)
+                    swaps.Add(target, preferences[target].FindAll(source => source != target));
+                bool complete = true;
+                foreach (TechType target in assignmentOrder)
+                    if (!Assign(target, swaps, run.Fragments, new HashSet<TechType>())) { complete = false; break; }
+                if (!complete) run.Fragments.Clear();
+            }
+            if (run.Fragments.Count != sources.Count) {
+                foreach (TechType target in assignmentOrder)
+                    if (!Assign(target, preferences, run.Fragments, new HashSet<TechType>()))
+                        throw new InvalidOperationException("No compatible native fragment habitat for " + target);
+            }
         }
 
         private static int OpenWaterDepth(HashSet<int> habitats, bool exteriorOnly = false)
@@ -154,6 +177,15 @@ namespace ItsFrosti.SpeedrunRandomizer
                 case Difficulty.Medium: return depth == 0 ? 7 : depth == 50 ? 6 : depth == 100 ? 2 : 0;
                 case Difficulty.High: return depth <= 50 ? 1 : depth == 100 && grassyPlateaus ? 8 : depth <= 150 ? 4 : 0;
                 default: return depth <= 50 ? 1 : depth == 100 && grassyPlateaus ? 8 : 12;
+            }
+        }
+
+        private static int FragmentDepthAllowance(Difficulty difficulty)
+        {
+            switch (difficulty) {
+                case Difficulty.Medium: return 100;
+                case Difficulty.High: return 250;
+                default: return 0;
             }
         }
 

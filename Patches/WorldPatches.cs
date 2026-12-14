@@ -1,9 +1,40 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
 namespace ItsFrosti.SpeedrunRandomizer
 {
+    [HarmonyPatch(typeof(TimeCapsule), "Start")]
+    internal static class DisableTimeCapsuleSpawnPatch
+    {
+        private static bool Prefix(TimeCapsule __instance)
+        {
+            UnityEngine.Object.Destroy(__instance.gameObject);
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(LootDistributionData), "Load")]
+    internal static class RemoveTimeCapsulesFromSpawnTablesPatch
+    {
+        private static void Postfix(LootDistributionData __result)
+        {
+            if (__result == null || __result.srcDistribution == null || __result.dstDistribution == null ||
+                UWE.WorldEntityDatabase.main == null) return;
+
+            var capsuleIds = new HashSet<string>();
+            foreach (string classId in __result.srcDistribution.Keys) {
+                UWE.WorldEntityInfo info;
+                if (UWE.WorldEntityDatabase.TryGetInfo(classId, out info) && info.techType == TechType.TimeCapsule)
+                    capsuleIds.Add(classId);
+            }
+            foreach (string classId in capsuleIds) __result.srcDistribution.Remove(classId);
+            foreach (LootDistributionData.DstData destination in __result.dstDistribution.Values)
+                destination.prefabs.RemoveAll(prefab => capsuleIds.Contains(prefab.classId));
+        }
+    }
+
     [HarmonyPatch(typeof(RandomStart), "GetRandomStartPoint")]
     internal static class SpawnPatch
     {
